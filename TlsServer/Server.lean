@@ -38,7 +38,8 @@ scoped instance : MonadLift TlsIO IO := ⟨EIO.toIO IO.userError⟩
 
 end
 
-/-! The shim's entry points (`native/leantls.cpp`): not public, reached only through the definitions below. -/
+/-! The shim's entry points (`native/leantls.cpp`): private, so an importer calls the definitions below;
+only `import all` of this module reaches them. -/
 
 namespace Extern
 

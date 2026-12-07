@@ -50,10 +50,12 @@ Then `curl --cacert cert.pem https://127.0.0.1:8443/` answers `hello`.
 | `TlsServer` | `TlsServer.Api` and the model with its theorems (`TlsServer.Protocol`) | stating or using a theorem about a program on the server |
 
 `TlsServer.Api` is the public API: its module docstring lists every name it offers. The `@[extern]`
-entry points of the native shim are private to `TlsServer.Server`. `test/Guards/ApiRoot.lean`, built by
+entry points of the native shim are private to `TlsServer.Server`: an ordinary import does not bring them
+(`import all TlsServer.Server`, which opens a module's private scope, still does). `test/Guards/ApiRoot.lean`, built by
 `lake build`, imports only `TlsServer.Api` and checks that those names resolve through it, that its
-import closure is `TlsServer.Api`, `TlsServer.Bracket` and `TlsServer.Server`, and that no entry point
-of the shim is visible.
+import closure is `TlsServer.Api`, `TlsServer.Bracket` and `TlsServer.Server`, and that no `@[extern]`
+declaration of the library, in `TlsServer.Extern` or elsewhere,
+is visible through it.
 
 ## The protocol, as types and as a model
 

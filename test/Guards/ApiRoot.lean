@@ -2,6 +2,7 @@ module
 
 public import TlsServer.Api
 meta import Lean.Elab.Command
+meta import Lean.Compiler.ExternAttr
 
 /-!
 # The consumer root `TlsServer.Api` (guard)
@@ -9,7 +10,9 @@ meta import Lean.Elab.Command
 This module reaches the library through `public import TlsServer.Api` alone, the way a downstream
 package does, and checks the claims that root makes: every name a consumer is told to use resolves
 through that one import; its import closure inside the library is the pinned set of modules, with the
-model `TlsServer.Protocol` not among them; and the shim's `@[extern]` entry points are not visible.
+model `TlsServer.Protocol` not among them; and none of the shim's `@[extern]` entry points is visible
+through it (they are private to `TlsServer.Server`; `import all TlsServer.Server` would still reach them,
+which no guard on an ordinary import can rule out).
 
 The closure is read off this module's own environment header, so it is the set of modules Lean loaded,
 not a count of `import` lines.
@@ -48,8 +51,11 @@ run_cmd do
   let got := " ".intercalate mods.qsort.toList
   if got != expectedClosure then
     throwError "the import closure of `TlsServer.Api` moved.\nexpected: {expectedClosure}\ngot: {got}"
-  for n in [`TlsServer.Extern.accept, `TlsServer.Extern.read, `TlsServer.Extern.write] do
-    if env.contains n then
-      throwError "the shim's entry point `{n}` is visible through `TlsServer.Api`"
+  -- Every public constant of the library, whatever its name: none may be `@[extern]` or under `TlsServer.Extern`.
+  let visible := env.constants.fold (init := #[]) fun acc n _ =>
+    let fromLibrary := (env.getModuleIdxFor? n).any fun i => (`TlsServer).isPrefixOf env.header.moduleNames[i.toNat]!
+    if fromLibrary && !isPrivateName n && (isExtern env n || (`TlsServer.Extern).isPrefixOf n) then acc.push n else acc
+  unless visible.isEmpty do
+    throwError "entry points of the shim are visible through `TlsServer.Api`: {visible.qsort (·.toString < ·.toString)}"
 
 end Guards.ApiRoot
