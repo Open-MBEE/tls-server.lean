@@ -28,9 +28,9 @@ model of the calls (`Cmd`, `St`, `step`, `run`, `Body`) and its theorems. Import
 or use a theorem about a program written on the server; import this module to call the server, and to
 document a consumer's API (doc-gen4 over this root generates pages for its import closure only).
 
-The `@[extern]` entry points of the native shim are private to `TlsServer.Server`: an ordinary import,
-this one included, does not bring them. Lean has no stronger barrier: `import all TlsServer.Server`
-opens that module's private scope, the entry points with it, to a module that asks for it.
-`test/Guards/ApiRoot.lean` pins this module's import closure and checks that every name listed above
-resolves through this import alone.
+Each call is itself the `@[extern]` declaration bound to the native shim: there is no private entry
+point under it, so `import all TlsServer.Server` reaches no native call beyond the ones listed above.
+`test/Guards/ApiRoot.lean` pins this module's import closure, checks that every name listed above
+resolves through this import alone, and pins the `@[extern]` constants to those nine calls;
+`test/Guards/ApiRootAll.lean` repeats the last check under `import all`.
 -/

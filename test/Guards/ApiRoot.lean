@@ -10,9 +10,9 @@ meta import Lean.Compiler.ExternAttr
 This module reaches the library through `public import TlsServer.Api` alone, the way a downstream
 package does, and checks the claims that root makes: every name a consumer is told to use resolves
 through that one import; its import closure inside the library is the pinned set of modules, with the
-model `TlsServer.Protocol` not among them; and none of the shim's `@[extern]` entry points is visible
-through it (they are private to `TlsServer.Server`; `import all TlsServer.Server` would still reach them,
-which no guard on an ordinary import can rule out).
+model `TlsServer.Protocol` not among them; and the `@[extern]` constants of the library are exactly the nine documented calls, so there is no
+native entry point under the API for any import to reach (`Guards.ApiRootAll` repeats that check under
+`import all`).
 
 The closure is read off this module's own environment header, so it is the set of modules Lean loaded,
 not a count of `import` lines.
@@ -44,6 +44,11 @@ def lifted (l : Listener) : IO Unit := closeListener l
 /-- The `TlsServer` modules a consumer of `TlsServer.Api` loads, the root included. -/
 def expectedClosure : String := "TlsServer.Api TlsServer.Bracket TlsServer.Server"
 
+/-- The `@[extern]` constants of the library: the documented calls themselves, with no layer under them. -/
+public def expectedExterns : String :=
+  "TlsServer.accept TlsServer.close TlsServer.closeListener TlsServer.listen TlsServer.port TlsServer.read " ++
+  "TlsServer.selfSigned TlsServer.serverContext TlsServer.write"
+
 open Lean Elab Command in
 run_cmd do
   let env ← getEnv
@@ -51,11 +56,12 @@ run_cmd do
   let got := " ".intercalate mods.qsort.toList
   if got != expectedClosure then
     throwError "the import closure of `TlsServer.Api` moved.\nexpected: {expectedClosure}\ngot: {got}"
-  -- Every public constant of the library, whatever its name: none may be `@[extern]` or under `TlsServer.Extern`.
-  let visible := env.constants.fold (init := #[]) fun acc n _ =>
+  -- The `@[extern]` constants of the library are the nine documented calls, each public under its own name.
+  let externs := env.constants.fold (init := #[]) fun acc n _ =>
     let fromLibrary := (env.getModuleIdxFor? n).any fun i => (`TlsServer).isPrefixOf env.header.moduleNames[i.toNat]!
-    if fromLibrary && !isPrivateName n && (isExtern env n || (`TlsServer.Extern).isPrefixOf n) then acc.push n else acc
-  unless visible.isEmpty do
-    throwError "entry points of the shim are visible through `TlsServer.Api`: {visible.qsort (·.toString < ·.toString)}"
+    if fromLibrary && isExtern env n then acc.push (privateToUserName n).toString else acc
+  let got := " ".intercalate externs.qsort.toList
+  if got != expectedExterns then
+    throwError "the native calls behind `TlsServer.Api` moved.\nexpected: {expectedExterns}\ngot: {got}"
 
 end Guards.ApiRoot

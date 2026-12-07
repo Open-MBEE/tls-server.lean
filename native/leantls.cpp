@@ -156,7 +156,7 @@ extern "C" LEAN_EXPORT lean_object *lean_tls_self_signed(b_lean_obj_arg cn, b_le
 
 // lean_tls_listen host port: a TCP socket bound to `host:port` (port 0 for any free one), listening —
 // a Listener, closed when it is dropped or by lean_tls_listener_close.
-extern "C" LEAN_EXPORT lean_object *lean_tls_listen(b_lean_obj_arg host, uint32_t port, lean_obj_arg /* w */) {
+extern "C" LEAN_EXPORT lean_object *lean_tls_listen(b_lean_obj_arg host, uint16_t port, lean_obj_arg /* w */) {
   initialize();
   errno = 0;
   int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -166,7 +166,7 @@ extern "C" LEAN_EXPORT lean_object *lean_tls_listen(b_lean_obj_arg host, uint32_
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
   addr.sin_family = AF_INET;
-  addr.sin_port = htons((uint16_t)port);
+  addr.sin_port = htons(port);
   if (inet_pton(AF_INET, lean_string_cstr(host), &addr.sin_addr) != 1) { close(fd); return fail("not an IPv4 address"); }
   if (bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0) { int e = errno; close(fd); errno = e; return fail("bind failed"); }
   if (listen(fd, 16) != 0) { int e = errno; close(fd); errno = e; return fail("listen failed"); }
@@ -183,7 +183,7 @@ extern "C" LEAN_EXPORT lean_object *lean_tls_listen(b_lean_obj_arg host, uint32_
 }
 
 // lean_tls_listener_port l: the port the listener is bound to.
-extern "C" LEAN_EXPORT uint32_t lean_tls_listener_port(b_lean_obj_arg lst) {
+extern "C" LEAN_EXPORT uint16_t lean_tls_listener_port(b_lean_obj_arg lst) {
   return static_cast<Lst *>(lean_get_external_data(lst))->port;
 }
 

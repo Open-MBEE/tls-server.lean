@@ -36,44 +36,6 @@ abbrev TlsIO : Type → Type := EIO String
 
 scoped instance : MonadLift TlsIO IO := ⟨EIO.toIO IO.userError⟩
 
-end
-
-/-! The shim's entry points (`native/leantls.cpp`): private, so an importer calls the definitions below;
-only `import all` of this module reaches them. -/
-
-namespace Extern
-
-@[extern "lean_tls_self_signed"]
-opaque selfSigned (cn san : @& String) (days : UInt32) (certPath keyPath : @& String) : TlsIO Unit
-
-@[extern "lean_tls_listen"]
-opaque listen (host : @& String) (port : UInt32) : TlsIO Listener
-
-@[extern "lean_tls_listener_port"]
-opaque listenerPort (l : @& Listener) : UInt32
-
-@[extern "lean_tls_listener_close"]
-opaque listenerClose (l : @& Listener) : TlsIO Unit
-
-@[extern "lean_tls_server_context"]
-opaque serverContext (certPath keyPath : @& String) : TlsIO Context
-
-@[extern "lean_tls_accept"]
-opaque accept (ctx : @& Context) (l : @& Listener) : TlsIO Connection
-
-@[extern "lean_tls_read"]
-opaque read (c : @& Connection) (max : UInt32) : TlsIO ByteArray
-
-@[extern "lean_tls_write"]
-opaque write (c : @& Connection) (bytes : @& ByteArray) : TlsIO Unit
-
-@[extern "lean_tls_close"]
-opaque close (c : @& Connection) : TlsIO Unit
-
-end Extern
-
-public section
-
 /-- An RSA-2048 key and a self-signed X.509 v3 certificate for `cn` with the subjectAltName `san`
 (e.g. `IP:127.0.0.1,DNS:localhost`), valid `days` days from now, written as PEM to the two paths.
 
@@ -85,50 +47,52 @@ iPAddress, `DNS:` a dNSName — what the client matches the URL against, RFC 281
 `basicConstraints critical, CA:TRUE` (§4.2.1.9, so the certificate may be its own trust anchor), and
 `subjectKeyIdentifier` (§4.2.1.2); signed sha256WithRSAEncryption. The files are PEM (RFC 7468 §5 and
 §10); the key file is mode 0600 — no RFC, a precaution. -/
-def selfSigned (cn san : String) (days : UInt32) (certPath keyPath : String) : TlsIO Unit :=
-  Extern.selfSigned cn san days certPath keyPath
+@[extern "lean_tls_self_signed"]
+opaque selfSigned (cn san : @& String) (days : UInt32) (certPath keyPath : @& String) : TlsIO Unit
 
 /-- A TCP socket bound to `host:port` (an IPv4 address; port 0 for any free one), listening; the
 socket is closed when the listener is dropped, or by `closeListener`. POSIX sockets, no RFC. -/
-def listen (host : String) (port : UInt16) : TlsIO Listener :=
-  Extern.listen host port.toUInt32
+@[extern "lean_tls_listen"]
+opaque listen (host : @& String) (port : UInt16) : TlsIO Listener
 
 /-- The port the listener is bound to. -/
-def port (l : Listener) : UInt16 := (Extern.listenerPort l).toUInt16
+@[extern "lean_tls_listener_port"]
+opaque port (l : @& Listener) : UInt16
 
 /-- The listening socket closed; a later `accept` fails. -/
-def closeListener (l : Listener) : TlsIO Unit := Extern.listenerClose l
+@[extern "lean_tls_listener_close"]
+opaque closeListener (l : @& Listener) : TlsIO Unit
 
 /-- A server context presenting the certificate chain at `certPath` (RFC 8446 §4.4.2 / RFC 5246 §7.4.2:
 the leaf first, then its intermediates), signing with the key at `keyPath`. It negotiates TLS 1.3
 (RFC 8446) or TLS 1.2 (RFC 5246) and refuses anything below (RFC 8446 §4.2.1 `supported_versions` /
 RFC 5246 Appendix E); it sends no CertificateRequest (RFC 8446 §4.3.2 / RFC 5246 §7.4.4), so clients are
 not authenticated. -/
-def serverContext (certPath keyPath : String) : TlsIO Context :=
-  Extern.serverContext certPath keyPath
+@[extern "lean_tls_server_context"]
+opaque serverContext (certPath keyPath : @& String) : TlsIO Context
 
 /-- The next connection on the listener, its TLS handshake done — RFC 8446 §4 (ClientHello … Finished)
 or RFC 5246 §7.4, run by OpenSSL. A handshake that fails (the peer speaks plain HTTP, rejects the
 certificate, offers no common version or cipher suite — RFC 8446 §4.1.1 / RFC 5246 §7.4.1) is an error
 here, and the listener goes on with the next connection. -/
-def accept (ctx : Context) (l : Listener) : TlsIO Connection :=
-  Extern.accept ctx l
+@[extern "lean_tls_accept"]
+opaque accept (ctx : @& Context) (l : @& Listener) : TlsIO Connection
 
 /-- Up to `max` bytes of application data from the connection (RFC 8446 §5.1 / RFC 5246 §6.2, one or
 more records' worth); empty once the peer has closed — its `close_notify` alert received (RFC 8446 §6.1 /
 RFC 5246 §7.2.1), or its TCP connection gone. -/
-def read (c : Connection) (max : UInt32 := 65536) : TlsIO ByteArray :=
-  Extern.read c max
+@[extern "lean_tls_read"]
+opaque read (c : @& Connection) (max : UInt32 := 65536) : TlsIO ByteArray
 
 /-- All of `bytes` to the connection as application data (RFC 8446 §5.1 / RFC 5246 §6.2; OpenSSL splits
 them into records of at most 2^14 bytes, RFC 8446 §5.1 / RFC 5246 §6.2.1). -/
-def write (c : Connection) (bytes : ByteArray) : TlsIO Unit :=
-  Extern.write c bytes
+@[extern "lean_tls_write"]
+opaque write (c : @& Connection) (bytes : @& ByteArray) : TlsIO Unit
 
 /-- The session shut down — a `close_notify` alert sent (RFC 8446 §6.1 / RFC 5246 §7.2.1), the peer's
 not awaited — and the socket closed; a later `read` or `write` fails with "connection closed". -/
-def close (c : Connection) : TlsIO Unit :=
-  Extern.close c
+@[extern "lean_tls_close"]
+opaque close (c : @& Connection) : TlsIO Unit
 
 end
 
