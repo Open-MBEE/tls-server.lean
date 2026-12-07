@@ -15,6 +15,11 @@ package TlsServer
 @[default_target] lean_lib TlsServer where
   globs := #[.andSubmodules `TlsServer]
 
+/-- Compile-time guards on the public API root `TlsServer.Api`; `lake build` runs them. -/
+@[default_target] lean_lib Guards where
+  srcDir := "test"
+  globs := #[.submodules `Guards]
+
 /-- `lake test`: one connection served over https on the loopback and fetched by the `curl` program. -/
 @[test_driver]
 lean_exe test where

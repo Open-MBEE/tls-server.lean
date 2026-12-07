@@ -25,7 +25,7 @@ lean_exe myserver where
 ```
 
 ```lean
-import TlsServer
+import TlsServer.Api
 
 open scoped TlsServer in   -- lifts TlsIO (EIO String: the error is a message) into IO
 def main : IO Unit := do
@@ -40,7 +40,20 @@ def main : IO Unit := do
 
 Then `curl --cacert cert.pem https://127.0.0.1:8443/` answers `hello`.
 
-`lake build` builds the library; `lake test` runs the round trip below (it needs the `curl` program).
+`lake build` builds the library and the guard on its public API; `lake test` runs the round trip below (it needs the `curl` program).
+
+### What to import
+
+| Import | Brings | For |
+|---|---|---|
+| `TlsServer.Api` | the types, the calls and the `withConnection` bracket (`TlsServer.Server`, `TlsServer.Bracket`) | a package that calls the server, and the root to run doc-gen4 over |
+| `TlsServer` | `TlsServer.Api` and the model with its theorems (`TlsServer.Protocol`) | stating or using a theorem about a program on the server |
+
+`TlsServer.Api` is the public API: its module docstring lists every name it offers. The `@[extern]`
+entry points of the native shim are private to `TlsServer.Server`. `test/Guards/ApiRoot.lean`, built by
+`lake build`, imports only `TlsServer.Api` and checks that those names resolve through it, that its
+import closure is `TlsServer.Api`, `TlsServer.Bracket` and `TlsServer.Server`, and that no entry point
+of the shim is visible.
 
 ## The protocol, as types and as a model
 

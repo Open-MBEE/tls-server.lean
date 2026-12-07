@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/elan
-      - name: build the library and its protocol model
+      - name: build the library, its protocol model and the guard on the public API
         run: lake build
       - name: test (one https round trip on the loopback, and the refusals)
         run: lake test
