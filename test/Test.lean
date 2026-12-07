@@ -1,4 +1,4 @@
-import TlsServer.Protocol
+import TlsServer.Api
 
 /-! `lake test`: a self-signed certificate, one connection served over https on the loopback and fetched
 by the `curl` program with that certificate as its CA; then the key's mode, the refusals, and the two ways a client can close. -/
