@@ -2,7 +2,7 @@ module
 
 import all TlsServer.Server
 import all TlsServer.Bracket
-public import TlsServer.Api
+import all TlsServer.Api
 meta import Guards.ApiRoot
 meta import Lean.Elab.Command
 meta import Lean.Compiler.ExternAttr
