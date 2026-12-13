@@ -67,10 +67,15 @@ static void conn_finalizer(void *p) {
   if (c->fd != NO_SOCK) sock_close(c->fd);
   free(c);
 }
+// The sockets of a closed listener that no accept is using any more; `mu` is held, or `l` is unreachable.
+static void lst_release(Lst *l) {
+  if (l->fd != NO_SOCK) { sock_close(l->fd); l->fd = NO_SOCK; }
+  listener_disarm(l->wake);
+  l->wake = NO_SOCK;
+}
 static void lst_finalizer(void *p) {
   Lst *l = (Lst *)p;
-  if (l->fd != NO_SOCK) sock_close(l->fd);
-  listener_disarm(l->wake);
+  lst_release(l);
   mutex_destroy(&l->mu);
   free(l);
 }
@@ -106,7 +111,10 @@ LEAN_EXPORT lean_object *lean_tls_self_signed(b_lean_obj_arg cn, b_lean_obj_arg 
   X509_set_version(crt, 2);
   ASN1_INTEGER_set(X509_get_serialNumber(crt), now_seconds());
   X509_gmtime_adj(X509_getm_notBefore(crt), 0);
-  X509_gmtime_adj(X509_getm_notAfter(crt), (long)days * 24 * 60 * 60);
+  // Days, not seconds: `long` is 32 bits on Windows, and a century of seconds does not fit in it.
+  if (!X509_time_adj_ex(X509_getm_notAfter(crt), days > 0x7fffffff ? 0x7fffffff : (int)days, 0, NULL)) {
+    X509_free(crt); EVP_PKEY_free(key); return fail("validity out of range");
+  }
   X509_set_pubkey(crt, key);
   X509_NAME *name = X509_get_subject_name(crt);
   if (X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)lean_string_cstr(cn), -1, -1, 0) != 1) {
@@ -188,7 +196,7 @@ LEAN_EXPORT lean_object *lean_tls_listener_close(b_lean_obj_arg lst, lean_obj_ar
   if (!l->closed) {
     l->closed = true;
     if (l->accepting > 0) wake_accepts(l->fd, l->wake);
-    else { sock_close(l->fd); l->fd = NO_SOCK; }
+    else lst_release(l);
     for (Pending *p = l->pending; p; p = p->next) wake_handshake(p->fd);
   }
   mutex_unlock(&l->mu);
@@ -227,7 +235,7 @@ LEAN_EXPORT lean_object *lean_tls_accept(b_lean_obj_arg ctx, b_lean_obj_arg lst,
   int e = sys_err();
   mutex_lock(&l->mu);
   bool closed = l->closed;
-  if (--l->accepting == 0 && closed && l->fd != NO_SOCK) { sock_close(l->fd); l->fd = NO_SOCK; }
+  if (--l->accepting == 0 && closed) lst_release(l);
   Pending self = {c, l->pending};
   if (c != NO_SOCK && !closed) l->pending = &self;
   mutex_unlock(&l->mu);
