@@ -12,6 +12,14 @@ def check (what : String) (ok : Bool) : IO Unit := do
 def refused (act : TlsServer.TlsIO α) : IO Bool :=
   (do let _ ← act; pure false) <|> pure true
 
+/-- A client that connects to the port and sends nothing: `bash`, or on Windows, which has none,
+`curl` speaking telnet with its input held open. -/
+def silentClient (port : UInt16) : IO.Process.SpawnArgs :=
+  if System.Platform.isWindows then
+    { cmd := "curl", args := #["--silent", s!"telnet://127.0.0.1:{port}"], stdin := .piped, stdout := .null, stderr := .null }
+  else
+    { cmd := "bash", args := #["-c", s!"exec 3<>/dev/tcp/127.0.0.1/{port}; read -t 30 <&3"], stdout := .null, stderr := .null }
+
 def main : IO Unit := do
   let dir := ".lake/build/tls-test"
   IO.FS.createDirAll dir
@@ -28,8 +36,10 @@ def main : IO Unit := do
   let request ← IO.ofExcept (← IO.wait server)
   check "the client, trusting the certificate, reads the body 'hello'" (body == "hello")
   check "the server saw 'GET / HTTP/1.1'" (request.startsWith "GET / HTTP/1.1")
-  let mode ← IO.Process.run { cmd := "stat", args := #["-c", "%a", key] }
-  check "the key file is mode 600" (mode.trimAscii.toString == "600")
+  -- Windows has no POSIX modes: the key file gets the access list of its directory
+  unless System.Platform.isWindows do
+    let mode ← IO.Process.run { cmd := "stat", args := #["-c", "%a", key] }
+    check "the key file is mode 600" (mode.trimAscii.toString == "600")
   -- a second connection, used directly: read and write after close are refused
   let direct ← IO.asTask (prio := .dedicated) <| (do
     let c ← TlsServer.accept ctx l
@@ -97,8 +107,7 @@ def main : IO Unit := do
   check "an accept waiting when the listener is closed is refused" (← IO.ofExcept (← IO.wait waiting))
   -- closeListener also ends an accept whose client connected and then sent nothing
   let l ← TlsServer.listen "127.0.0.1" 0
-  let silent ← IO.Process.spawn
-    { cmd := "bash", args := #["-c", s!"exec 3<>/dev/tcp/127.0.0.1/{TlsServer.port l}; read -t 30 <&3"], stdout := .null, stderr := .null }
+  let silent ← IO.Process.spawn (silentClient (TlsServer.port l))
   let handshaking ← IO.asTask (prio := .dedicated) <| refused (TlsServer.accept ctx l)
   IO.sleep 300
   TlsServer.closeListener l

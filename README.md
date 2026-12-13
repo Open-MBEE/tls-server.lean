@@ -6,7 +6,8 @@ A Lean 4 TLS server over OpenSSL, for testing and mocking https endpoints.
 socket, a server context from a certificate and its key, connections accepted, read and written, and
 a self-signed certificate made on the spot. It is meant for tests and mocks served over https on the
 loopback, not for production serving. The TLS protocol itself is OpenSSL's; this library is a thin
-Lean interface to it (`native/leantls.cpp`, about 250 lines of C++) plus a small verified model of
+Lean interface to it (`native/leantls.c`, about 300 lines of C, with one header for POSIX and one for
+Windows) plus a small verified model of
 how the interface may be used.
 
 It began as `Curl.Tls` in a fork of [leanCurl](https://github.com/bergmannjg/leanCurl) and moved here
@@ -14,14 +15,24 @@ because it depends on OpenSSL, not on libcurl.
 
 ## Use
 
-Requirements: Linux (the shim uses POSIX sockets; other systems are untested), a C++ compiler, and OpenSSL's headers and libraries (`libssl-dev` on
-Debian/Ubuntu). In your `lakefile.lean`:
+Requirements, besides Lean:
+
+- **Linux**: a C compiler (`cc`) and OpenSSL's headers and libraries (`libssl-dev` on Debian/Ubuntu).
+- **Windows** (x86-64): nothing to install. The shim is compiled by the C compiler that Lean's
+  toolchain bundles and linked with the OpenSSL and Winsock libraries of that same toolchain, so
+  there is no OpenSSL directory to find or set and no system compiler is used. That toolchain has
+  no OpenSSL headers; `native/leantls_openssl.h` declares the part of OpenSSL the shim calls, and
+  `lake build declsCheck` on Linux checks those declarations against OpenSSL's own headers.
+- Other systems are untested.
+
+`lake build` and `lake test` are the whole build on both; there is no makefile or script. In your
+`lakefile.lean`:
 
 ```lean
 require TlsServer from git "https://github.com/Open-MBEE/tls-server.lean" @ "<commit>"
 
 lean_exe myserver where
-  moreLinkArgs := #["-lssl", "-lcrypto"]   -- every executable that uses TlsServer links OpenSSL
+  moreLinkArgs := #["-lssl", "-lcrypto"]   -- every executable that uses TlsServer links OpenSSL, on Linux and on Windows
 ```
 
 ```lean
@@ -102,7 +113,7 @@ What may be shared between tasks and what may not:
 Lifetimes: a `Listener` closes its socket when dropped or at `closeListener` (which may be called from another task: an `accept` waiting for a connection or in its handshake then fails); a `Connection` closes at
 `close` or when dropped; `close`/`closeListener` are idempotent; `read`/`write` after `close` and
 `accept` after `closeListener` fail with a message (never a crash). Errors are `EIO String`, the
-message OpenSSL's or `strerror`'s.
+message OpenSSL's or the system's.
 
 ## The TLS flow and what is verified
 
@@ -119,6 +130,12 @@ an `accept` error and the listener goes on. `selfSigned` makes the test certific
 `basicConstraints critical,CA:TRUE`, a key identifier, RSA-2048, SHA-256, serial = creation time;
 the key is written mode 0600, the certificate 0644.
 
+*On Windows* three things differ, none of them in the API. There are no POSIX modes: the key and the
+certificate get the access list of the directory they are written to, so put the key in a directory
+only its user can read. System errors are Winsock's messages, not `strerror`'s. And a client that
+ends without closing shows as a connection reset, which `read` answers with the same empty result
+as the end of file it sees on Linux.
+
 *Client* (curl or libcurl, in the test and typically in use): verifies the server as RFC 5280 §6.1 path validation by
 OpenSSL, with the trust anchors from `CAINFO` (a self-signed certificate given there is its own anchor
 — the test's case) or the system store, then matches the host of the URL against the certificate's
@@ -131,7 +148,7 @@ the first check off — for a throwaway test only; hostname matching cannot be t
 What is *verified* here and how:
 
 * by test (`lake test`): the certificate is made, a connection served, fetched by
-  curl with that certificate as its anchor, the key's mode 600, read and write after `close` refused, a client that does not trust the certificate refused, `accept` after `closeListener` refused, a common name over 64 bytes refused with no certificate written, an empty read when the client goes without `close_notify`, an empty read again after that, an `accept` waiting for a connection or in its handshake when another task calls `closeListener` refused;
+  curl with that certificate as its anchor, the key's mode 600 (not on Windows), read and write after `close` refused, a client that does not trust the certificate refused, `accept` after `closeListener` refused, a common name over 64 bytes refused with no certificate written, an empty read when the client goes without `close_notify`, an empty read again after that, an `accept` waiting for a connection or in its handshake when another task calls `closeListener` refused;
 * by construction in Lean: the API's types — `Context`, `Listener`, `Connection` are opaque, every
   operation is in `TlsIO`, so nothing but these functions touches the native state;
 * **trusted, not verified**: OpenSSL (handshake, record layer, path validation), the client (hostname
