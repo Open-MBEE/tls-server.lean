@@ -112,5 +112,21 @@ def main : IO Unit := do
   IO.sleep 300
   TlsServer.closeListener l
   check "an accept in its handshake when the listener is closed is refused" (← IO.ofExcept (← IO.wait handshaking))
+  -- the client, a process started while the listener was open, does not keep its port bound
+  let again ← TlsServer.listen "127.0.0.1" (TlsServer.port l)
+  check "the port of a closed listener can be listened on again" (TlsServer.port again == TlsServer.port l)
+  TlsServer.closeListener again
   silent.kill
   let _ ← silent.wait
+  -- a certificate valid for a century: more seconds than 32 bits hold
+  let longLived := s!"{dir}/century-cert.pem"
+  TlsServer.selfSigned "localhost" "IP:127.0.0.1,DNS:localhost" 36500 longLived s!"{dir}/century-key.pem"
+  let ctx ← TlsServer.serverContext longLived s!"{dir}/century-key.pem"
+  let l ← TlsServer.listen "127.0.0.1" 0
+  let century ← IO.asTask (prio := .dedicated) <| TlsServer.withConnection ctx l fun o => do
+    let _ ← o.read
+    o.write "HTTP/1.0 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello".toUTF8
+  let body ← IO.Process.run
+    { cmd := "curl", args := #["--silent", "--show-error", "--cacert", longLived, s!"https://127.0.0.1:{TlsServer.port l}/"] }
+  IO.ofExcept (← IO.wait century)
+  check "a certificate valid for 36500 days is trusted by the client" (body == "hello")

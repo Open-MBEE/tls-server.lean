@@ -148,7 +148,7 @@ the first check off — for a throwaway test only; hostname matching cannot be t
 What is *verified* here and how:
 
 * by test (`lake test`): the certificate is made, a connection served, fetched by
-  curl with that certificate as its anchor, the key's mode 600 (not on Windows), read and write after `close` refused, a client that does not trust the certificate refused, `accept` after `closeListener` refused, a common name over 64 bytes refused with no certificate written, an empty read when the client goes without `close_notify`, an empty read again after that, an `accept` waiting for a connection or in its handshake when another task calls `closeListener` refused;
+  curl with that certificate as its anchor, the key's mode 600 (not on Windows), read and write after `close` refused, a client that does not trust the certificate refused, `accept` after `closeListener` refused, a common name over 64 bytes refused with no certificate written, an empty read when the client goes without `close_notify`, an empty read again after that, an `accept` waiting for a connection or in its handshake when another task calls `closeListener` refused, the port of a closed listener listened on again while a client process started before the close still runs, a certificate valid for 36500 days trusted by curl;
 * by construction in Lean: the API's types — `Context`, `Listener`, `Connection` are opaque, every
   operation is in `TlsIO`, so nothing but these functions touches the native state;
 * **trusted, not verified**: OpenSSL (handshake, record layer, path validation), the client (hostname

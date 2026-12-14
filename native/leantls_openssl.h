@@ -56,6 +56,7 @@ int X509_set_version(X509 *x, long version);
 ASN1_INTEGER *X509_get_serialNumber(X509 *x);
 int ASN1_INTEGER_set(ASN1_INTEGER *a, long v);
 ASN1_TIME *X509_gmtime_adj(ASN1_TIME *s, long adj);
+ASN1_TIME *X509_time_adj_ex(ASN1_TIME *s, int offset_day, long offset_sec, time_t *t);
 ASN1_TIME *X509_getm_notBefore(const X509 *x);
 ASN1_TIME *X509_getm_notAfter(const X509 *x);
 int X509_set_pubkey(X509 *x, EVP_PKEY *pkey);

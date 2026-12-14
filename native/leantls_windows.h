@@ -7,7 +7,8 @@ void *malloc(size_t size);
 void free(void *p);
 void *memset(void *p, int c, size_t n);
 int snprintf(char *buf, size_t size, const char *format, ...);
-long long _time64(long long *t);
+typedef long long time_t;
+time_t _time64(time_t *t);
 
 #include "leantls_openssl.h"
 
@@ -44,10 +45,14 @@ unsigned short ntohs(unsigned short v);
 void AcquireSRWLockExclusive(void **lock);
 void ReleaseSRWLockExclusive(void **lock);
 int InitOnceExecuteOnce(void **once, int (*f)(void **, void *, void **), void *param, void **context);
+int SetHandleInformation(void *handle, uint32_t mask, uint32_t flags);
 uint32_t FormatMessageA(uint32_t flags, const void *source, uint32_t id, uint32_t language, char *buf,
                         uint32_t size, void *args);
 
 static void sock_close(sock_t s) { closesocket(s); }
+// A socket is inherited by the processes its owner starts unless HANDLE_FLAG_INHERIT (1) is cleared:
+// a child would keep a closed listener's port bound.
+static void sock_private(sock_t s) { SetHandleInformation((void *)s, 1, 0); }
 
 // Winsock reports through WSAGetLastError, not errno; the text is the system's, its line end dropped.
 static int sys_err(void) { return WSAGetLastError(); }
@@ -102,6 +107,8 @@ static bool listener_arm(sock_t fd, sock_t *wake) {
     WSASetLastError(e);
     return false;
   }
+  sock_private(fd);
+  sock_private(w);
   *wake = w;
   return true;
 }
@@ -115,7 +122,7 @@ static sock_t await_connection(sock_t fd, sock_t wake) {
     for (unsigned int i = 0; i < r.fd_count; i++)
       if (r.fd_array[i] == wake) { WSASetLastError(WSAEINTR); return NO_SOCK; }
     sock_t c = accept(fd, NULL, NULL);
-    if (c != NO_SOCK) { unsigned long off = 0; ioctlsocket(c, FIONBIO, &off); return c; }
+    if (c != NO_SOCK) { unsigned long off = 0; ioctlsocket(c, FIONBIO, &off); sock_private(c); return c; }
     if (WSAGetLastError() != WSAEWOULDBLOCK) return NO_SOCK;
   }
 }
